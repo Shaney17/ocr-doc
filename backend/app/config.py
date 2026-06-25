@@ -10,18 +10,25 @@ load_dotenv()
 
 class Settings:
     def __init__(self) -> None:
-        # OpenAI-compatible (SGLang) server endpoint for baidu/Unlimited-OCR.
-        self.base_url = os.getenv("OCR_BASE_URL", "http://localhost:10000/v1")
-        self.api_key = os.getenv("OCR_API_KEY", "EMPTY")
         # HuggingFace id used by the transformers runtime.
-        self.model = os.getenv("OCR_MODEL", "baidu/Unlimited-OCR")
-        # served-model-name announced by the SGLang server.
-        self.model_served_name = os.getenv("OCR_SERVED_MODEL", "Unlimited-OCR")
-        # "openai" -> talk to an SGLang/OpenAI-compatible server.
-        # "transformers" -> run the model in-process (needs a GPU).
-        self.runtime = os.getenv("OCR_RUNTIME", "openai").lower()
+        self.model = os.getenv("OCR_MODEL", "zai-org/GLM-OCR")
+        # "transformers" -> run the 0.9B model in-process (works on Apple MPS,
+        # CUDA, or CPU). "openai" -> talk to a vLLM/SGLang OpenAI-compatible server.
+        self.runtime = os.getenv("OCR_RUNTIME", "transformers").lower()
+        # Document-parsing prompt. GLM-OCR supports "Text Recognition:",
+        # "Formula Recognition:", and "Table Recognition:".
+        self.prompt = os.getenv("OCR_PROMPT", "Text Recognition:")
+        # OpenAI-compatible (vLLM/SGLang) server, used when runtime == "openai".
+        self.base_url = os.getenv("OCR_BASE_URL", "http://localhost:8080/v1")
+        self.api_key = os.getenv("OCR_API_KEY", "EMPTY")
+        self.model_served_name = os.getenv("OCR_SERVED_MODEL", "zai-org/GLM-OCR")
         self.mock_ocr = os.getenv("OCR_MOCK", "false").lower() == "true"
         self.pdf_dpi = int(os.getenv("OCR_PDF_DPI", "200"))
+        # Max image pixels fed to the vision encoder (transformers runtime).
+        # The encoder uses full attention over patches, so a full-res page can
+        # need >12 GB. ~1.6 MP (1280x1280) fits a 16 GB Apple Silicon Mac.
+        # Raise it for more accuracy if you have more (V)RAM.
+        self.max_pixels = int(os.getenv("OCR_MAX_PIXELS", str(1280 * 1280)))
         self.data_dir = Path(os.getenv("OCR_DATA_DIR", "./data")).resolve()
         self.upload_dir = self.data_dir / "uploads"
         self.render_dir = self.data_dir / "rendered"

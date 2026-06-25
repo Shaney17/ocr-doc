@@ -8,12 +8,12 @@ from .repository import (
     update_batch_status,
     update_document_status,
 )
-from .services.unlimited_ocr import UnlimitedOCRClient
+from .services.glm_ocr import GLMOCRClient
 
 
 def process_batch(batch_id: int) -> None:
     update_batch_status(batch_id, "processing")
-    client = UnlimitedOCRClient()
+    client = GLMOCRClient()
     for document in get_documents_for_batch(batch_id):
         document_id = int(document["id"])
         update_document_status(document_id, "processing")

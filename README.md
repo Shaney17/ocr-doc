@@ -1,6 +1,6 @@
 # OCR Markdown Workspace
 
-Web app for converting uploaded documents into Markdown with [`baidu/Unlimited-OCR`](https://huggingface.co/baidu/Unlimited-OCR), then managing each OCR run as a batch of documents.
+Web app for converting uploaded documents into Markdown with [`zai-org/GLM-OCR`](https://huggingface.co/zai-org/GLM-OCR), then managing each OCR run as a batch of documents.
 
 ## Features
 
@@ -13,36 +13,44 @@ Web app for converting uploaded documents into Markdown with [`baidu/Unlimited-O
 
 ## Model Runtime
 
-This app targets Unlimited-OCR, a long-horizon document parser (a DeepSeek-OCR derivative) that outputs Markdown natively. Two runtimes are supported.
+GLM-OCR is a compact (0.9B) document-parsing model that exports Markdown from images and PDFs. It uses standard `transformers` classes, so it runs locally — including on Apple Silicon (MPS) — without a CUDA GPU.
 
-### SGLang server (default, `OCR_RUNTIME=openai`)
+> `glm_ocr` is a recent architecture, so it needs `transformers` from git (see `requirements.txt`) until it ships in a stable release.
 
-The app calls the model through SGLang's OpenAI-compatible API. Start the server separately (needs a CUDA GPU):
+### In-process transformers (default, `OCR_RUNTIME=transformers`)
+
+Runs the model directly in the backend. Picks CUDA, then Apple MPS, then CPU automatically. This is the simplest local path on a Mac.
+
+Verified on an Apple M4 (16 GB): a full A4 page takes ~60–80 s on MPS at the default `OCR_MAX_PIXELS`. The vision encoder runs full attention over image patches, so resolution drives memory — keep `OCR_MAX_PIXELS` at ~1.6 MP on 16 GB machines (higher gives better accuracy but can exceed memory). For speed and accuracy at scale, use a CUDA GPU via the `openai` runtime below.
+
+### OpenAI-compatible server (`OCR_RUNTIME=openai`)
+
+For GPU deployments, serve GLM-OCR with vLLM or SGLang and point the backend at it:
 
 ```bash
-python -m sglang.launch_server \
-  --model baidu/Unlimited-OCR \
-  --served-model-name Unlimited-OCR \
-  --attention-backend fa3 \
-  --page-size 1 \
-  --mem-fraction-static 0.8 \
-  --context-length 32768 \
-  --enable-custom-logit-processor \
-  --disable-overlap-schedule \
-  --skip-server-warmup \
-  --host 0.0.0.0 \
-  --port 10000
+# vLLM
+pip install -U vllm --extra-index-url https://wheels.vllm.ai/nightly
+pip install git+https://github.com/huggingface/transformers.git
+vllm serve zai-org/GLM-OCR --allowed-local-media-path / --port 8080
+
+# or SGLang
+python -m sglang.launch_server --model zai-org/GLM-OCR --port 8080
 ```
 
-The backend sends `images_config.image_mode` (`gundam` for single images, `base` for multi-page/PDF) and the no-repeat-ngram `custom_params` from the model card. If `sglang` is importable in the backend env, it also forwards the `DeepseekOCRNoRepeatNGramLogitProcessor`; otherwise it relies on the server defaults.
-
-### In-process transformers (`OCR_RUNTIME=transformers`)
-
-Runs the model directly in the backend via `model.infer` / `model.infer_multi`. Requires a CUDA GPU and the transformers stack in `requirements.txt`.
+Then set `OCR_RUNTIME=openai` and `OCR_BASE_URL=http://<host>:8080/v1`.
 
 ### Mock (`OCR_MOCK=true`)
 
-Returns placeholder Markdown so the UI can be exercised without a model server.
+Returns placeholder Markdown so the UI can be exercised without loading the model.
+
+## Quick model test (no full project)
+
+`scripts/test_ocr_to_md.py` loads GLM-OCR and writes Markdown for one image/PDF, without the API or frontend:
+
+```bash
+pip install "git+https://github.com/huggingface/transformers.git" torch torchvision pillow accelerate pymupdf
+python scripts/test_ocr_to_md.py path/to/file.png
+```
 
 ## Setup
 
@@ -57,6 +65,8 @@ cp .env.example .env
 uvicorn app.main:app --reload --port 9000
 ```
 
+The first OCR run downloads the model weights (~2.6 GB) from HuggingFace.
+
 Frontend:
 
 ```bash
@@ -65,22 +75,20 @@ npm install
 npm run dev
 ```
 
-Open the frontend URL printed by Vite.
+Open the frontend URL printed by Vite (default `http://localhost:5173`).
 
 ## Configuration
 
 Backend environment variables:
 
-- `OCR_BASE_URL`: OpenAI-compatible API base URL. Default: `http://localhost:10000/v1`
-- `OCR_API_KEY`: API key for the runtime. Default: `EMPTY`
-- `OCR_MODEL`: HuggingFace model id (transformers runtime). Default: `baidu/Unlimited-OCR`
-- `OCR_SERVED_MODEL`: `--served-model-name` of the SGLang server. Default: `Unlimited-OCR`
-- `OCR_RUNTIME`: `openai` for the SGLang/OpenAI-compatible server, or `transformers` to run the model in-process. Default: `openai`
-- `OCR_MOCK`: Set to `true` to test the UI without a model server.
+- `OCR_MODEL`: HuggingFace model id. Default: `zai-org/GLM-OCR`
+- `OCR_RUNTIME`: `transformers` (local, default) or `openai` (vLLM/SGLang server).
+- `OCR_PROMPT`: Parsing task. `Text Recognition:` (default), `Formula Recognition:`, or `Table Recognition:`.
+- `OCR_MOCK`: Set to `true` to test the UI without loading the model.
 - `OCR_PDF_DPI`: DPI used when rendering PDF pages to images. Default: `200`
+- `OCR_MAX_PIXELS`: Max image pixels fed to the vision encoder. Default: `1638400` (1280×1280), which fits a 16 GB Apple Silicon Mac. Raise it for more accuracy if you have more memory.
 - `OCR_DATA_DIR`: Storage directory. Default: `./data`
-
-Unlimited-OCR currently needs a CUDA GPU for real inference. On a Mac, use `OCR_MOCK=true` to develop against the UI, or point `OCR_BASE_URL` at a remote SGLang server.
+- `OCR_BASE_URL`, `OCR_API_KEY`, `OCR_SERVED_MODEL`: only used when `OCR_RUNTIME=openai`.
 
 ## API
 

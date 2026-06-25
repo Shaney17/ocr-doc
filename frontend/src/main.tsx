@@ -171,7 +171,7 @@ function App() {
           </div>
           <div>
             <h1>OCR Markdown</h1>
-            <p>Unlimited-OCR document conversion</p>
+            <p>GLM-OCR document conversion</p>
           </div>
         </div>
 
