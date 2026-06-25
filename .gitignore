@@ -1,0 +1,10 @@
+backend/.venv/
+backend/data/
+frontend/node_modules/
+frontend/dist/
+.DS_Store
+*.pyc
+__pycache__/
+.claude/
+frontend/*.tsbuildinfo
+.env
